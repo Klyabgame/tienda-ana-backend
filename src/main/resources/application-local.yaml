@@ -1,0 +1,12 @@
+# Valores por defecto solo para desarrollo local; coinciden con docker-compose.yml.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/tienda_ana}
+    username: ${DB_USER:tienda_ana}
+    password: ${DB_PASSWORD:tienda_ana}
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:4003}

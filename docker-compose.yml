@@ -1,0 +1,40 @@
+o# PostgreSQL y pgAdmin para desarrollo local. Credenciales solo para desarrollo; coinciden con application-local.yaml.
+services:
+  postgres:
+    image: postgres:17
+    container_name: tienda-ana-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-tienda_ana}
+      POSTGRES_USER: ${DB_USER:-tienda_ana}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-tienda_ana}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: tienda-ana-pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@tiendaana.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      # Modo escritorio: sin pantalla de login. Por eso solo se publica en 127.0.0.1.
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+
+volumes:
+  postgres-data:
+  pgadmin-data:

@@ -1,0 +1,21 @@
+[Unit]
+Description=Tienda Ana API (Spring Boot)
+After=network.target postgresql.service
+
+[Service]
+User=tienda-ana-api
+Group=tienda-ana-api
+EnvironmentFile=/etc/tienda-ana-api/tienda-ana-api.env
+WorkingDirectory=/var/www/api.boutiqueana.com.pe
+ExecStart=/usr/bin/java -Xmx512m -jar /var/www/api.boutiqueana.com.pe/current/app.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

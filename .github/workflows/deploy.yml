@@ -1,0 +1,108 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/var/www/api.boutiqueana.com.pe' }}
+  APP_NAME: ${{ vars.APP_NAME || 'tienda-ana-api' }}
+  APP_PORT: ${{ vars.APP_PORT || '4004' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Compilar, probar y generar el JAR
+        run: ./mvnw -B -DskipTests=false clean verify
+
+      - name: Configurar SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      # Cada despliegue va a releases/<commit>; la versión activa es el enlace "current"
+      - name: Subir release al VPS
+        run: |
+          SSH="ssh -i ~/.ssh/id_deploy"
+          REMOTE="${{ secrets.SSH_USER }}@${{ secrets.VPS_HOST }}"
+          RELEASE_DIR="${DEPLOY_PATH}/releases/${GITHUB_SHA}"
+          JAR="$(ls target/*.jar | head -n 1)"
+          $SSH "$REMOTE" "mkdir -p '${RELEASE_DIR}'"
+          rsync -az -e "$SSH" "$JAR" "$REMOTE:${RELEASE_DIR}/app.jar"
+
+      - name: Activar release, verificar y revertir si falla
+        run: |
+          ssh -i ~/.ssh/id_deploy "${{ secrets.SSH_USER }}@${{ secrets.VPS_HOST }}" \
+            "DEPLOY_PATH='${DEPLOY_PATH}' APP_NAME='${APP_NAME}' APP_PORT='${APP_PORT}' RELEASE='${GITHUB_SHA}' bash -s" <<'EOF'
+          set -euo pipefail
+          export PATH="$HOME/.nvm/versions/node/v22.24.0/bin:$PATH"
+          cd "$DEPLOY_PATH"
+          set -a; . ./.env; set +a
+
+          PREV=""
+          if [ -L current ]; then PREV="$(readlink current)"; fi
+
+          point_current() {
+            ln -sfn "$1" current.tmp
+            mv -T current.tmp current
+          }
+
+          restart() {
+            if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
+              pm2 restart "$APP_NAME" --update-env
+            else
+              pm2 start java --name "$APP_NAME" --interpreter none -- -Xmx384m -jar "$DEPLOY_PATH/current/app.jar"
+            fi
+          }
+
+          healthy() {
+            for _ in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:${APP_PORT}/actuator/health" | grep -q '"status":"UP"'; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          point_current "$DEPLOY_PATH/releases/$RELEASE"
+
+          if restart && healthy; then
+            # Conserva las 3 últimas y nunca borra la activa
+            cd releases
+            ACTIVE="$(basename "$(readlink -f ../current)")"
+            ls -1t | tail -n +4 | { grep -vxF "$ACTIVE" || true; } | xargs -r rm -rf --
+            pm2 save
+            echo "Release $RELEASE activa"
+            exit 0
+          fi
+
+          echo "::error::La nueva versión no respondió en el puerto ${APP_PORT}"
+          if [ -n "$PREV" ]; then
+            echo "Volviendo a $PREV"
+            point_current "$PREV"
+            restart || true
+          else
+            echo "No hay versión anterior a la que volver"
+          fi
+          exit 1
+          EOF

@@ -1,0 +1,37 @@
+package com.tiendaana.domain.model;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record Product(
+        UUID id,
+        Slug slug,
+        String name,
+        String description,
+        Money price,
+        Category category,
+        List<String> images,
+        List<Variant> variants,
+        boolean featured,
+        Instant createdAt) {
+
+    public static final int MAX_NAME_LENGTH = 160;
+
+    public Product {
+        Guard.notNull(id, "El id del producto");
+        Guard.notNull(slug, "El slug del producto");
+        Guard.text(name, "El nombre del producto", MAX_NAME_LENGTH);
+        Guard.notNull(description, "La descripción del producto");
+        Guard.notNull(price, "El precio del producto");
+        Guard.check(!price.isNegative(), "El precio del producto no puede ser negativo");
+        Guard.notNull(category, "La categoría del producto");
+        Guard.notNull(createdAt, "La fecha de creación del producto");
+        images = List.copyOf(Guard.notNull(images, "Las imágenes del producto"));
+        variants = List.copyOf(Guard.notNull(variants, "Las variantes del producto"));
+    }
+
+    public int stock() {
+        return variants.stream().mapToInt(Variant::stock).sum();
+    }
+}

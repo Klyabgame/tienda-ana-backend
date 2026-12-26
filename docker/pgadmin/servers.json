@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Tienda Ana (local)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "tienda_ana",
+      "Username": "tienda_ana",
+      "SSLMode": "prefer"
+    }
+  }
+}
