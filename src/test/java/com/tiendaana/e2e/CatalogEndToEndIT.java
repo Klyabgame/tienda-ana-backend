@@ -144,15 +144,24 @@ class CatalogEndToEndIT extends PostgresContainerSupport {
     }
 
     @Test
-    void corsAllowsConfiguredOriginsForGetOnly() throws Exception {
+    void corsAllowsConfiguredOriginsAndTheMethodsTheAdminPanelNeeds() throws Exception {
         mvc.perform(options("/api/v1/products")
                         .header("Origin", ALLOWED_ORIGIN)
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", ALLOWED_ORIGIN))
-                .andExpect(header().string("Access-Control-Allow-Methods", "GET,OPTIONS"));
+                .andExpect(header().string("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS"));
+        mvc.perform(options("/api/v1/admin/products")
+                        .header("Origin", ALLOWED_ORIGIN)
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "authorization,content-type"))
+                .andExpect(status().isOk());
         mvc.perform(options("/api/v1/products")
                         .header("Origin", ALLOWED_ORIGIN)
+                        .header("Access-Control-Request-Method", "PATCH"))
+                .andExpect(status().isForbidden());
+        mvc.perform(options("/api/v1/products")
+                        .header("Origin", "https://malicioso.example")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/products").header("Origin", "https://malicioso.example"))
@@ -160,10 +169,12 @@ class CatalogEndToEndIT extends PostgresContainerSupport {
     }
 
     @Test
-    void everythingExceptTheCatalogIsDenied() throws Exception {
-        mvc.perform(post("/api/v1/products")).andExpect(status().isForbidden());
-        mvc.perform(get("/actuator/env")).andExpect(status().isForbidden());
-        mvc.perform(get("/")).andExpect(status().isForbidden());
+    void everythingExceptThePublicCatalogRequiresCredentials() throws Exception {
+        mvc.perform(post("/api/v1/products")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/admin/products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -182,7 +193,13 @@ class CatalogEndToEndIT extends PostgresContainerSupport {
                 .andExpect(jsonPath("$.info.title").value("Tienda Ana API"))
                 .andExpect(jsonPath("$.servers", hasSize(2)))
                 .andExpect(jsonPath("$.paths.keys()", containsInAnyOrder("/api/v1/products", "/api/v1/products/{slug}",
-                        "/api/v1/products/{slug}/related", "/api/v1/categories")))
+                        "/api/v1/products/{slug}/related", "/api/v1/categories", "/api/v1/admin/products",
+                        "/api/v1/admin/products/{id}", "/api/v1/admin/categories", "/api/v1/admin/categories/{id}",
+                        "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
+                        "/api/v1/auth/register", "/api/v1/auth/me")))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products'].post.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.security").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/products'].get.parameters[*].name",
                         containsInAnyOrder("search", "categoria", "orden", "pagina", "tamanio")))
                 .andExpect(jsonPath("$.paths['/api/v1/products'].get.parameters[?(@.name=='orden')].schema.enum[*]",

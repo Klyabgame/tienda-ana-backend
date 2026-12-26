@@ -1,7 +1,8 @@
 # Tienda Ana — API de catálogo
 
-API REST **pública y de solo lectura** del catálogo de Tienda Ana (colonias, cremas y ropa). No hay login, carrito
-ni pagos: los clientes contactan por WhatsApp. Alimenta al frontend Angular `tienda-ana-frontend`.
+API REST del catálogo de Tienda Ana (colonias, cremas y ropa). La **consulta es pública** y alimenta al frontend
+Angular `tienda-ana-frontend`; la **administración** (CRUD de productos y categorías, usuarios) requiere un JWT.
+No hay carrito ni pagos: los clientes contactan por WhatsApp.
 
 Spring Boot 4.2 · Java 21 · PostgreSQL 17 · Flyway · arquitectura hexagonal.
 
@@ -37,6 +38,11 @@ Detener todo: `docker compose down` (añade `-v` para borrar los datos).
 | `PORT` | `8080` | `8080` | Puerto HTTP (en el VPS: `4004`) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200,http://localhost:4003` | obligatoria | Orígenes permitidos, separados por coma |
 | `SWAGGER_ENABLED` | `true` | `false` | Habilita `/swagger-ui.html` y `/v3/api-docs` |
+| `JWT_SECRET` | valor de desarrollo | **obligatoria** (≥ 32 caracteres) | Clave HMAC-SHA256 con la que se firman los access tokens. Genera una con `openssl rand -base64 48` |
+| `JWT_ISSUER` | `tienda-ana-api` | `tienda-ana-api` | Claim `iss` que se emite y exige |
+| `JWT_ACCESS_TOKEN_TTL` | `15m` | `15m` | Vida del access token |
+| `JWT_REFRESH_TOKEN_TTL` | `7d` | `7d` | Vida del refresh token |
+| `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_NAME` | `admin@tiendaana.local` / `AdminLocal-2026!` | opcionales | Crean el primer ADMIN **solo si no hay usuarios**. En prod defínelas para el primer arranque y retíralas después |
 | `SPRING_PROFILES_ACTIVE` | `local` | `prod` | Perfil activo |
 
 Con `prod` solo se aplican las migraciones de `db/migration`; los datos semilla (`db/seed`) no se cargan.
@@ -64,6 +70,39 @@ El JSON es idéntico a los modelos TypeScript del frontend (`Product`, `Category
 `id` UUID como string, `price`/`priceDelta` decimales con 2 decimales (PEN), `colorHex`/`priceDelta` omitidos si
 son nulos, `createdAt` ISO-8601 en UTC y `stock` del producto = suma del stock de sus variantes.
 
+## Administración y autenticación
+
+Los endpoints públicos de arriba no cambian y no necesitan token. Todo lo demás exige
+`Authorization: Bearer <accessToken>`; sin él responde `401` y con un rol insuficiente `403` (ambos `ProblemDetail`).
+
+| Ruta | Acceso | Descripción |
+|---|---|---|
+| `POST /auth/login` | público | `{email, password}` → `{tokenType, accessToken, accessTokenExpiresAt, refreshToken, user}` |
+| `POST /auth/refresh` | público | `{refreshToken}` → nuevo par de tokens. El refresh token enviado queda invalidado |
+| `POST /auth/logout` | público | `{refreshToken}` → `204`. Revoca la sesión (idempotente) |
+| `POST /auth/register` | ADMIN | `{email, fullName, password (10–72), role: ADMIN\|EDITOR}` → `201`. No hay registro público |
+| `GET /auth/me` | autenticado | Usuario dueño del token |
+| `POST /admin/products` | ADMIN, EDITOR | Crea un producto (`201` + `Location`). `409` si el slug existe |
+| `PUT /admin/products/{id}` | ADMIN, EDITOR | Reemplaza el producto completo (imágenes y variantes incluidas) |
+| `DELETE /admin/products/{id}` | ADMIN, EDITOR | `204`; borra también imágenes y variantes |
+| `POST /admin/categories`, `PUT /admin/categories/{id}`, `DELETE /admin/categories/{id}` | ADMIN, EDITOR | `409` si el slug existe o si se borra una categoría con productos |
+
+Cuerpo de producto: `{slug, name, description, price (≤ 2 decimales, ≥ 0), categoryId, images[≤10], variants[≤50],
+featured}`; cada variante `{id?, kind: size|color|volume, label, stock ≥ 0, colorHex?, priceDelta?}`. En un `PUT`, una
+variante con el `id` de una variante existente del mismo producto se conserva; las que no se envían se eliminan.
+Las imágenes deben ser rutas relativas (`/...`) o URLs `https`; no hay subida de archivos.
+
+Seguridad de la sesión:
+
+- **Access token**: JWT HS256 de 15 min con `sub` (id), `email` y `roles`. Sin estado: no se consulta la BD en cada
+  petición, así que un usuario deshabilitado sigue válido hasta que expire.
+- **Refresh token**: aleatorio de 384 bits, de **un solo uso** (rotación). Solo se guarda su hash SHA-256. Si un token
+  ya usado vuelve a presentarse se asume robo y se revoca toda la cadena de sesiones. El cliente debe **serializar**
+  los refresh (dos en paralelo con el mismo token cierran la sesión).
+- Contraseñas con BCrypt (coste 12); el login responde igual para correo inexistente, clave errónea o usuario
+  deshabilitado. El correo se normaliza a minúsculas.
+- Pendiente recomendado antes de exponerlo: limitar intentos de login (p. ej. `limit_req` en nginx sobre `/auth/`).
+
 ## Tests
 
 ```bash
@@ -77,10 +116,12 @@ de líneas cubiertas.
 | Tipo | Clases |
 |---|---|
 | Unitarios de dominio y aplicación | `domain/*Test`, `application/*Test` |
-| Web (`@WebMvcTest`: contrato JSON, `ProblemDetail`, validación, seguridad) | `ProductControllerTest` |
+| Web (`@WebMvcTest`: contrato JSON, `ProblemDetail`, validación, seguridad) | `ProductControllerTest`, `AdminControllerTest` |
 | Persistencia con PostgreSQL real (búsqueda `unaccent`, orden, paginación, N+1) | `CatalogPersistenceIT` |
+| Persistencia de escritura (CRUD, variantes, usuarios, rotación de refresh tokens) | `WritePersistenceIT` |
 | Arquitectura (ArchUnit) | `ArchitectureTest` |
-| End-to-end (`@SpringBootTest` + MockMvc + OpenAPI + CORS + ETag) | `CatalogEndToEndIT` |
+| End-to-end público (`@SpringBootTest` + MockMvc + OpenAPI + CORS + ETag) | `CatalogEndToEndIT` |
+| End-to-end de administración (login, refresh, roles, CRUD con JWT reales) | `AdminEndToEndIT` |
 
 ## Documentación adicional
 

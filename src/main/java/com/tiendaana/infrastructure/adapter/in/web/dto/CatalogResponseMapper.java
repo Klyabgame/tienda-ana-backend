@@ -41,7 +41,7 @@ public class CatalogResponseMapper {
         return categories.stream().map(this::toResponse).toList();
     }
 
-    private CategoryResponse toResponse(Category category) {
+    public CategoryResponse toResponse(Category category) {
         return new CategoryResponse(category.id().toString(), category.slug().value(), category.name());
     }
 

@@ -25,6 +25,8 @@ import com.tiendaana.domain.model.Slug;
 import com.tiendaana.domain.model.Variant;
 import com.tiendaana.domain.model.VariantKind;
 import com.tiendaana.infrastructure.adapter.in.web.dto.CatalogResponseMapper;
+import com.tiendaana.infrastructure.adapter.in.web.security.ProblemDetailSecurityHandler;
+import com.tiendaana.infrastructure.config.JwtConfig;
 import com.tiendaana.infrastructure.config.SecurityConfig;
 import java.time.Instant;
 import java.util.List;
@@ -39,7 +41,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({ProductController.class, CategoryController.class})
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, CatalogResponseMapper.class})
+@Import({SecurityConfig.class, JwtConfig.class, ProblemDetailSecurityHandler.class, GlobalExceptionHandler.class,
+        CatalogResponseMapper.class})
 @ActiveProfiles("local")
 class ProductControllerTest {
 
@@ -184,9 +187,12 @@ class ProductControllerTest {
     }
 
     @Test
-    void writesAndUnknownPathsAreDenied() throws Exception {
+    void anonymousWritesAndUnknownPathsAreRejectedWithProblemDetail401() throws Exception {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(PRODUCTS))
-                .andExpect(status().isForbidden());
-        mvc.perform(get("/admin")).andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer"))
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("application/problem+json")))
+                .andExpect(jsonPath("$.status").value(401));
+        mvc.perform(get("/admin")).andExpect(status().isUnauthorized());
     }
 }

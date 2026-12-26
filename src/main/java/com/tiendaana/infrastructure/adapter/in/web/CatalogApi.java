@@ -6,6 +6,7 @@ import java.util.Map;
 final class CatalogApi {
 
     static final String BASE_PATH = "/api/v1";
+    static final String ADMIN_PATH = BASE_PATH + "/admin";
     static final String DEFAULT_SORT = "relevance";
     static final String DEFAULT_PAGE = "1";
     static final String DEFAULT_PAGE_SIZE = "6";

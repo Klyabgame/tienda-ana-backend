@@ -8,10 +8,8 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.Immutable;
 
 @Entity
-@Immutable
 @Table(name = "category")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -25,4 +23,13 @@ public class CategoryEntity {
 
     @Column(nullable = false)
     private String name;
+
+    public CategoryEntity(UUID id) {
+        this.id = id;
+    }
+
+    public void update(String slug, String name) {
+        this.slug = slug;
+        this.name = name;
+    }
 }

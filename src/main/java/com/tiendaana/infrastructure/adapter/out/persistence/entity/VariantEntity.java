@@ -15,10 +15,8 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.Immutable;
 
 @Entity
-@Immutable
 @Table(name = "variant")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -49,4 +47,19 @@ public class VariantEntity {
 
     @Column(name = "position", nullable = false)
     private int position;
+
+    public VariantEntity(UUID id, ProductEntity product) {
+        this.id = id;
+        this.product = product;
+    }
+
+    public void update(
+            VariantKind kind, String label, int stock, String colorHex, BigDecimal priceDelta, int position) {
+        this.kind = kind;
+        this.label = label;
+        this.stock = stock;
+        this.colorHex = colorHex;
+        this.priceDelta = priceDelta;
+        this.position = position;
+    }
 }

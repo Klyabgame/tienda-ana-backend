@@ -17,6 +17,10 @@ public interface ProductJpaRepository extends JpaRepository<ProductEntity, UUID>
     @EntityGraph(attributePaths = CATEGORY)
     Optional<ProductEntity> findBySlug(String slug);
 
+    boolean existsBySlugAndIdNot(String slug, UUID id);
+
+    boolean existsByCategoryId(UUID categoryId);
+
     @Override
     @EntityGraph(attributePaths = CATEGORY)
     Page<ProductEntity> findAll(Specification<ProductEntity> specification, Pageable pageable);

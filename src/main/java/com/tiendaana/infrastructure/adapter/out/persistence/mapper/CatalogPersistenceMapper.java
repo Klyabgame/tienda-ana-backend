@@ -8,7 +8,13 @@ import com.tiendaana.domain.model.Variant;
 import com.tiendaana.infrastructure.adapter.out.persistence.entity.CategoryEntity;
 import com.tiendaana.infrastructure.adapter.out.persistence.entity.ProductEntity;
 import com.tiendaana.infrastructure.adapter.out.persistence.entity.VariantEntity;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -27,9 +33,46 @@ public class CatalogPersistenceMapper {
                 new Money(entity.getPrice()),
                 toDomain(entity.getCategory()),
                 List.copyOf(entity.getImages()),
-                entity.getVariants().stream().map(this::toDomain).toList(),
+                entity.getVariants().stream()
+                        .sorted(Comparator.comparingInt(VariantEntity::getPosition))
+                        .map(this::toDomain)
+                        .toList(),
                 entity.isFeatured(),
                 entity.getCreatedAt());
+    }
+
+    public void removeAbsentVariants(ProductEntity entity, Product product) {
+        Set<UUID> keptIds = product.variants().stream().map(Variant::id).collect(Collectors.toSet());
+        entity.getVariants().removeIf(variant -> !keptIds.contains(variant.getId()));
+    }
+
+    public void apply(ProductEntity entity, Product product, CategoryEntity category) {
+        entity.update(
+                product.slug().value(),
+                product.name(),
+                product.description(),
+                product.price().amount(),
+                category,
+                product.featured());
+        entity.getImages().clear();
+        entity.getImages().addAll(product.images());
+        Map<UUID, VariantEntity> existing = entity.getVariants().stream()
+                .collect(Collectors.toMap(VariantEntity::getId, Function.identity()));
+        for (int position = 0; position < product.variants().size(); position++) {
+            Variant variant = product.variants().get(position);
+            VariantEntity target = existing.get(variant.id());
+            if (target == null) {
+                target = new VariantEntity(variant.id(), entity);
+                entity.getVariants().add(target);
+            }
+            target.update(
+                    variant.kind(),
+                    variant.label(),
+                    variant.stock(),
+                    variant.colorHex(),
+                    variant.priceDelta() == null ? null : variant.priceDelta().amount(),
+                    position);
+        }
     }
 
     private Variant toDomain(VariantEntity entity) {

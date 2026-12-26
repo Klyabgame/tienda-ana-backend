@@ -68,4 +68,53 @@ class ProductTest {
         assertThatThrownBy(() -> new Category(null, new Slug("ropa"), "Ropa"))
                 .isInstanceOf(InvalidDomainValueException.class);
     }
+
+    @Test
+    void acceptsRelativeAndHttpsImagesOnly() {
+        assertThat(productWithImages(List.of("/images/a.svg", "https://cdn.example.com/a.png")).images()).hasSize(2);
+
+        for (String image : List.of("http://cdn.example.com/a.png", "//evil.example.com/a.png", "javascript:alert(1)",
+                "images/a.svg", "/con espacio.svg", "/" + "x".repeat(Product.MAX_IMAGE_LENGTH))) {
+            assertThatThrownBy(() -> productWithImages(List.of(image)))
+                    .as(image)
+                    .isInstanceOf(InvalidDomainValueException.class);
+        }
+    }
+
+    @Test
+    void rejectsTooManyImagesAndVariants() {
+        assertThatThrownBy(() -> productWithImages(java.util.Collections.nCopies(Product.MAX_IMAGES + 1, "/a.svg")))
+                .isInstanceOf(InvalidDomainValueException.class);
+        List<com.tiendaana.domain.model.Variant> variants = java.util.stream.IntStream.rangeClosed(0, Product.MAX_VARIANTS)
+                .mapToObj(index -> variant("V" + index, 1)).toList();
+        assertThatThrownBy(() -> new Product(UUID.randomUUID(), new Slug("p"), "P", "d", Money.of("1"),
+                Fixtures.category("ropa"), List.of(), variants, false, Instant.EPOCH))
+                .isInstanceOf(InvalidDomainValueException.class);
+    }
+
+    @Test
+    void rejectsRepeatedVariantLabelsOrIds() {
+        com.tiendaana.domain.model.Variant small = variant("S", 1);
+        com.tiendaana.domain.model.Variant sameLabel = new com.tiendaana.domain.model.Variant(UUID.randomUUID(),
+                small.kind(), "S", 2, null, null);
+
+        assertThatThrownBy(() -> product("p", "ropa", small, sameLabel))
+                .isInstanceOf(InvalidDomainValueException.class)
+                .hasMessageContaining("etiqueta");
+        assertThatThrownBy(() -> product("p", "ropa", small, small))
+                .isInstanceOf(InvalidDomainValueException.class);
+    }
+
+    @Test
+    void rejectsTooLongDescription() {
+        assertThatThrownBy(() -> new Product(UUID.randomUUID(), new Slug("p"), "P",
+                "x".repeat(Product.MAX_DESCRIPTION_LENGTH + 1), Money.of("1"), Fixtures.category("ropa"), List.of(),
+                List.of(), false, Instant.EPOCH))
+                .isInstanceOf(InvalidDomainValueException.class);
+    }
+
+    private static Product productWithImages(List<String> images) {
+        return new Product(UUID.randomUUID(), new Slug("p"), "P", "d", Money.of("1"), Fixtures.category("ropa"), images,
+                List.of(), false, Instant.EPOCH);
+    }
 }

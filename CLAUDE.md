@@ -1,14 +1,14 @@
 # CLAUDE.md — Tienda Ana API
 
-API REST pública y de **solo lectura** del catálogo (Spring Boot 4.2, Java 21, PostgreSQL, Flyway). Sin login,
-carrito ni pagos. No hay endpoints de escritura: todo lo que no sea `GET /api/v1/**`, health, info y docs se
-deniega en `SecurityConfig`.
+API REST del catálogo (Spring Boot 4.2, Java 21, PostgreSQL, Flyway). Sin carrito ni pagos. **Lectura pública**
+(`GET /api/v1/**`, health, info y docs: no cambiar su contrato) y **administración con JWT** (`/api/v1/admin/**`,
+`/api/v1/auth/**`). Todo lo demás se deniega en `SecurityConfig`.
 
 ## Contexto del proyecto
 
-- **Negocio**: tienda de colonias, cremas y ropa. El cliente contacta por WhatsApp; el backend solo expone el
-  catálogo. No hay usuarios finales ni panel de administración en esta fase (si se añade CRUD, será una fase nueva
-  con su propia seguridad).
+- **Negocio**: tienda de colonias, cremas y ropa. El cliente contacta por WhatsApp. No hay usuarios finales: los
+  únicos usuarios (`app_user`, roles `ADMIN`/`EDITOR`) administran el catálogo desde un panel Angular aparte
+  (`tienda-ana-admin`). No hay registro público: solo un ADMIN crea usuarios.
 - **Consumidor**: frontend Angular con SSR en `~/Desktop/Proyectos-Frontend/Proyectos-Angular/tienda-ana-frontend`
   (dominio `boutiqueana.com.pe`, puerto 4003). Hoy usa `MockProductRepository`; esta API sustituye al mock.
 - **Producción (suposiciones aún no confirmadas)**: `api.boutiqueana.com.pe`, puerto 4004, VPS con systemd + nginx.
@@ -53,10 +53,11 @@ Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD` y `CORS_ALLOWED_ORIGINS` son obli
 
 | Qué | Dónde |
 |---|---|
-| Migración de esquema | `src/main/resources/db/migration/V1__create_catalog_schema.sql` |
+| Migraciones de esquema | `src/main/resources/db/migration/V1__create_catalog_schema.sql`, `V2__create_auth_schema.sql` |
 | Seeds (solo local/tests) | `src/main/resources/db/seed/R__seed_catalog.sql` |
 | Perfiles | `application.yaml`, `application-local.yaml`, `application-prod.yaml` |
 | Cache HTTP / ETag | `HttpCacheConfig`, `CatalogCaching` |
+| Seguridad / JWT | `SecurityConfig`, `JwtConfig`, `JwtProperties`, `adapter/out/security/*`, `ProblemDetailSecurityHandler` |
 | Constantes y valores por defecto de la API | `infrastructure/adapter/in/web/CatalogApi` |
 | Filtros de búsqueda en BD | `persistence/repository/ProductSpecifications` |
 | Docker local | `docker-compose.yml`, `docker/pgadmin/servers.json` |
@@ -71,7 +72,10 @@ Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD` y `CORS_ALLOWED_ORIGINS` son obli
 | `ProductControllerTest` | `@WebMvcTest`: contrato JSON, ProblemDetail, validación, seguridad |
 | `CatalogPersistenceIT` | PostgreSQL real: búsqueda `unaccent`, orden, paginación, N+1 |
 | `ArchitectureTest` | reglas de capas con ArchUnit |
-| `CatalogEndToEndIT` | `@SpringBootTest` + MockMvc: 4 endpoints, CORS, ETag, actuator, OpenAPI |
+| `AdminControllerTest` | `@WebMvcTest` de admin y auth: roles, validación, mapeo de errores |
+| `WritePersistenceIT` | PostgreSQL real: escritura de productos/variantes, usuarios, rotación de refresh tokens |
+| `CatalogEndToEndIT` | `@SpringBootTest` + MockMvc: 4 endpoints públicos, CORS, ETag, actuator, OpenAPI |
+| `AdminEndToEndIT` | login, refresh con rotación/reuso, logout, roles y CRUD con JWT reales (limpia lo que crea: usa slugs `e2e-`) |
 
 Los tests de BD y E2E usan el perfil `local` (con seeds) y `PostgresContainerSupport`.
 
@@ -126,10 +130,20 @@ infrastructure/
 - **Ids**: UUID. Los seeds los derivan con `md5('product:' || slug)::uuid` para que sean estables entre entornos.
 - **Seeds**: `db/seed/R__seed_catalog.sql` (repetible, idempotente). Solo se carga si `spring.flyway.locations`
   incluye `classpath:db/seed` (perfil `local`; los tests usan `local`). `prod` no lo incluye.
+- **Auth**: access token JWT HS256 (15 min, claim `roles`) validado con `spring-boot-starter-oauth2-resource-server`;
+  refresh token opaco de un solo uso con rotación y detección de reuso (solo se guarda el hash SHA-256; ver
+  `RefreshSessionService`). Los puertos `PasswordHasherPort` y `AccessTokenIssuerPort` mantienen BCrypt y Nimbus
+  fuera de `application`. Un `Authorization` inválido devuelve `401` incluso en rutas públicas. El primer ADMIN sale
+  de `BootstrapAdminRunner` (`BOOTSTRAP_ADMIN_*`, solo si no hay usuarios).
+- **Escritura**: las entidades JPA ya son mutables; `ProductPersistenceAdapter.save` reconcilia variantes por id
+  (las ausentes se borran con `orphanRemoval`) y hace `flush` antes de insertar para no chocar con
+  `uq_variant_product_label`. Los ids de variante de un `PUT` solo se reutilizan si son del mismo producto.
 - **Esquema**: solo vía Flyway (`ddl-auto=validate`). Nunca edites una migración ya aplicada: crea `V2__...`.
 - **JSON**: `spring.jackson.default-property-inclusion=non_null`; `kind` va en minúsculas (`size|color|volume`) y
   `createdAt` como ISO-8601 UTC. El contrato debe seguir idéntico a los modelos TypeScript del frontend.
-- **Errores**: `GlobalExceptionHandler` devuelve `ProblemDetail`; el 500 es genérico y nunca filtra detalles.
+- **Errores**: `GlobalExceptionHandler` devuelve `ProblemDetail`; el 500 es genérico y nunca filtra detalles. 400 dominio
+  (`InvalidDomainValueException`) y validación de body (`errors: ["campo: mensaje"]`), 401 `AuthenticationFailedException`,
+  404, 409 `ConflictException`. Los DTO de entrada usan `Boolean`/`Integer` obligatorios (Jackson 3 falla con primitivos ausentes).
 - **OpenAPI**: todo endpoint nuevo lleva `@Operation`/`@ApiResponse`/`@Parameter` en español y los DTOs `@Schema`;
   `CatalogEndToEndIT.openApiDocumentDescribesTheContract` comprueba el contrato.
 
