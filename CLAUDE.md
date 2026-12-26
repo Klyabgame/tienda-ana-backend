@@ -34,7 +34,7 @@ Swagger UI: `http://localhost:8080/swagger-ui.html` · Health: `/actuator/health
 Con el perfil `local` (predeterminado) todas tienen valor por defecto. Para fijarlas en IntelliJ:
 
 ```
-SPRING_PROFILES_ACTIVE=local;DB_URL=jdbc:postgresql://localhost:5432/tienda_ana;DB_USER=tienda_ana;DB_PASSWORD=tienda_ana;PORT=8080;CORS_ALLOWED_ORIGINS=http://localhost:4200,http://localhost:4003;SWAGGER_ENABLED=true
+SPRING_PROFILES_ACTIVE=local;DB_URL=jdbc:postgresql://localhost:5432/tienda_ana;DB_USER=tienda_ana;DB_PASSWORD=tienda_ana;PORT=8080;CORS_ALLOWED_ORIGINS=http://localhost:4200,http://localhost:4201,http://localhost:4003;SWAGGER_ENABLED=true
 ```
 
 Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD` y `CORS_ALLOWED_ORIGINS` son obligatorias (sin ellas no arranca) y

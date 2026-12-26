@@ -36,7 +36,7 @@ Detener todo: `docker compose down` (añade `-v` para borrar los datos).
 | `DB_USER` | `tienda_ana` | obligatoria | Usuario de BD |
 | `DB_PASSWORD` | `tienda_ana` (solo desarrollo) | obligatoria | Clave de BD |
 | `PORT` | `8080` | `8080` | Puerto HTTP (en el VPS: `4004`) |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200,http://localhost:4003` | obligatoria | Orígenes permitidos, separados por coma |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200,http://localhost:4201,http://localhost:4003` | obligatoria | Orígenes permitidos, separados por coma |
 | `SWAGGER_ENABLED` | `true` | `false` | Habilita `/swagger-ui.html` y `/v3/api-docs` |
 | `JWT_SECRET` | valor de desarrollo | **obligatoria** (≥ 32 caracteres) | Clave HMAC-SHA256 con la que se firman los access tokens. Genera una con `openssl rand -base64 48` |
 | `JWT_ISSUER` | `tienda-ana-api` | `tienda-ana-api` | Claim `iss` que se emite y exige |
