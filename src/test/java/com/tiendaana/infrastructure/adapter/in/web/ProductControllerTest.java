@@ -21,6 +21,7 @@ import com.tiendaana.application.query.ProductSort;
 import com.tiendaana.domain.exception.ProductNotFoundException;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Slug;
 import com.tiendaana.domain.model.Variant;
 import com.tiendaana.domain.model.VariantKind;
@@ -28,6 +29,7 @@ import com.tiendaana.infrastructure.adapter.in.web.dto.CatalogResponseMapper;
 import com.tiendaana.infrastructure.adapter.in.web.security.ProblemDetailSecurityHandler;
 import com.tiendaana.infrastructure.config.JwtConfig;
 import com.tiendaana.infrastructure.config.SecurityConfig;
+import com.tiendaana.infrastructure.config.StorageConfig;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -41,7 +43,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({ProductController.class, CategoryController.class})
-@Import({SecurityConfig.class, JwtConfig.class, ProblemDetailSecurityHandler.class, GlobalExceptionHandler.class,
+@Import({SecurityConfig.class, JwtConfig.class, StorageConfig.class, ProblemDetailSecurityHandler.class, GlobalExceptionHandler.class,
         CatalogResponseMapper.class})
 @ActiveProfiles("local")
 class ProductControllerTest {
@@ -68,7 +70,7 @@ class ProductControllerTest {
         Variant negro = new Variant(UUID.randomUUID(), VariantKind.COLOR, "Negro", 0, "#2b2b2b", Money.of("10"));
         return new Product(UUID.fromString("3b241101-e2bb-4255-8caf-4136c566a962"), new Slug("cardigan-de-punto"),
                 "Cardigan de Punto", "Abrigador", Money.of("119"), category("ropa"),
-                List.of("/images/products/cardigan-de-punto-1.svg"), List.of(arena, negro), true,
+                List.of(ProductImage.ofPath("/images/products/cardigan-de-punto-1.svg")), List.of(arena, negro), true,
                 Instant.parse("2026-03-20T00:00:00Z"));
     }
 

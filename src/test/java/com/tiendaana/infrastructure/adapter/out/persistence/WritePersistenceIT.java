@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.RefreshToken;
 import com.tiendaana.domain.model.Role;
 import com.tiendaana.domain.model.Slug;
@@ -73,6 +74,10 @@ class WritePersistenceIT extends PostgresContainerSupport {
     }
 
     private Product newProduct(UUID id, String slug, List<String> images, List<Variant> variants) {
+        return newProductWithImages(id, slug, images.stream().map(ProductImage::ofPath).toList(), variants);
+    }
+
+    private Product newProductWithImages(UUID id, String slug, List<ProductImage> images, List<Variant> variants) {
         return new Product(id, new Slug(slug), "Producto " + slug, "Descripción", Money.of("59.90"), ropa(), images,
                 variants, true, NOW);
     }
@@ -92,11 +97,50 @@ class WritePersistenceIT extends PostgresContainerSupport {
         assertThat(reloaded.category().slug().value()).isEqualTo("ropa");
         assertThat(reloaded.featured()).isTrue();
         assertThat(reloaded.createdAt()).isEqualTo(NOW);
-        assertThat(reloaded.images()).containsExactly("/a.svg", "/b.svg");
+        assertThat(reloaded.images()).containsExactly(ProductImage.ofPath("/a.svg"), ProductImage.ofPath("/b.svg"));
         assertThat(reloaded.variants()).extracting(Variant::label).containsExactly("Negro", "Rojo");
         assertThat(reloaded.variants().get(1).priceDelta().amount()).isEqualByComparingTo("5.50");
         assertThat(reloaded.stock()).isEqualTo(6);
         assertThat(products.findById(id)).isPresent();
+    }
+
+    @Test
+    void storesPathsAndStorageFilesSideBySideKeepingTheirOrder() {
+        UUID id = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        products.save(newProductWithImages(id, "it-mixto", List.of(
+                ProductImage.ofPath("/images/viejo.svg"), ProductImage.ofStoredFile(fileId),
+                ProductImage.ofPath("https://cdn.example.com/x.png")), List.of()));
+        flushAndClear();
+
+        Product reloaded = products.findById(id).orElseThrow();
+
+        assertThat(reloaded.images()).containsExactly(
+                ProductImage.ofPath("/images/viejo.svg"), ProductImage.ofStoredFile(fileId),
+                ProductImage.ofPath("https://cdn.example.com/x.png"));
+        assertThat(count("product_image", "file_id", fileId)).isEqualTo(1);
+    }
+
+    @Test
+    void theDatabaseRejectsAnImageWithBothSources() {
+        assertThatThrownBy(() -> insertRawImage("'/a.svg', gen_random_uuid()"))
+                .hasMessageContaining("ck_product_image_source");
+    }
+
+    @Test
+    void theDatabaseRejectsAnImageWithNoSource() {
+        assertThatThrownBy(() -> insertRawImage("null, null")).hasMessageContaining("ck_product_image_source");
+    }
+
+    private void insertRawImage(String values) {
+        UUID id = UUID.randomUUID();
+        products.save(newProduct(id, "it-check", List.of(), List.of()));
+        flushAndClear();
+        entityManager.createNativeQuery(
+                "insert into product_image (product_id, position, url, file_id) values (:id, 0, " + values + ")")
+                .setParameter("id", id)
+                .executeUpdate();
+        entityManager.flush();
     }
 
     @Test
@@ -111,7 +155,7 @@ class WritePersistenceIT extends PostgresContainerSupport {
 
         UUID addedId = UUID.randomUUID();
         Product edited = new Product(id, new Slug("it-falda-v2"), "Falda nueva", "Otra", Money.of("70"), ropa(),
-                List.of("/z.svg"), List.of(
+                List.of(ProductImage.ofPath("/z.svg")), List.of(
                         variant(addedId, VariantKind.SIZE, "M", 9, null, null),
                         variant(keptId, VariantKind.SIZE, "S", 7, null, "-2.00")),
                 false, NOW);
@@ -122,7 +166,7 @@ class WritePersistenceIT extends PostgresContainerSupport {
         assertThat(reloaded.slug().value()).isEqualTo("it-falda-v2");
         assertThat(reloaded.name()).isEqualTo("Falda nueva");
         assertThat(reloaded.featured()).isFalse();
-        assertThat(reloaded.images()).containsExactly("/z.svg");
+        assertThat(reloaded.images()).containsExactly(ProductImage.ofPath("/z.svg"));
         assertThat(reloaded.variants()).extracting(Variant::id).containsExactly(addedId, keptId);
         assertThat(reloaded.variants().get(1).stock()).isEqualTo(7);
         assertThat(reloaded.variants().get(1).priceDelta().amount()).isEqualByComparingTo("-2.00");

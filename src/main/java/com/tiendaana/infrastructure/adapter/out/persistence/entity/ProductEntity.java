@@ -56,8 +56,7 @@ public class ProductEntity {
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "product_image", joinColumns = @JoinColumn(name = "product_id"))
     @OrderColumn(name = "position")
-    @Column(name = "url", nullable = false)
-    private List<String> images = new ArrayList<>();
+    private List<ProductImageValue> images = new ArrayList<>();
 
     @OneToMany(mappedBy = "product", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position ASC")

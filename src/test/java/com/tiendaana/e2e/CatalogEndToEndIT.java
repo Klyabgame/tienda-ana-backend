@@ -195,6 +195,7 @@ class CatalogEndToEndIT extends PostgresContainerSupport {
                 .andExpect(jsonPath("$.paths.keys()", containsInAnyOrder("/api/v1/products", "/api/v1/products/{slug}",
                         "/api/v1/products/{slug}/related", "/api/v1/categories", "/api/v1/admin/products",
                         "/api/v1/admin/products/{id}", "/api/v1/admin/categories", "/api/v1/admin/categories/{id}",
+                        "/api/v1/admin/images",
                         "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
                         "/api/v1/auth/register", "/api/v1/auth/me")))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))

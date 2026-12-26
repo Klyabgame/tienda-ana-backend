@@ -3,7 +3,6 @@ package com.tiendaana.domain.model;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 public record Product(
         UUID id,
@@ -12,7 +11,7 @@ public record Product(
         String description,
         Money price,
         Category category,
-        List<String> images,
+        List<ProductImage> images,
         List<Variant> variants,
         boolean featured,
         Instant createdAt) {
@@ -20,9 +19,8 @@ public record Product(
     public static final int MAX_NAME_LENGTH = 160;
     public static final int MAX_DESCRIPTION_LENGTH = 2000;
     public static final int MAX_IMAGES = 10;
-    public static final int MAX_IMAGE_LENGTH = 255;
+    public static final int MAX_IMAGE_LENGTH = ProductImage.MAX_PATH_LENGTH;
     public static final int MAX_VARIANTS = 50;
-    private static final Pattern IMAGE_PATH = Pattern.compile("https://\\S+|/(?!/)\\S*");
 
     public Product {
         Guard.notNull(id, "El id del producto");
@@ -38,19 +36,12 @@ public record Product(
         images = List.copyOf(Guard.notNull(images, "Las imágenes del producto"));
         variants = List.copyOf(Guard.notNull(variants, "Las variantes del producto"));
         Guard.check(images.size() <= MAX_IMAGES, "El producto no puede tener más de %d imágenes".formatted(MAX_IMAGES));
-        Guard.check(images.stream().allMatch(Product::isValidImage),
-                "Las imágenes deben ser una ruta relativa (/...) o una URL https de hasta %d caracteres"
-                        .formatted(MAX_IMAGE_LENGTH));
         Guard.check(variants.size() <= MAX_VARIANTS,
                 "El producto no puede tener más de %d variantes".formatted(MAX_VARIANTS));
         Guard.check(variants.stream().map(Variant::id).distinct().count() == variants.size(),
                 "Las variantes del producto no pueden repetir id");
         Guard.check(variants.stream().map(Variant::label).distinct().count() == variants.size(),
                 "Las variantes del producto no pueden repetir etiqueta");
-    }
-
-    private static boolean isValidImage(String image) {
-        return image != null && image.length() <= MAX_IMAGE_LENGTH && IMAGE_PATH.matcher(image).matches();
     }
 
     public int stock() {

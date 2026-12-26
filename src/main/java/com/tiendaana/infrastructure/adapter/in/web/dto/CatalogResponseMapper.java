@@ -4,14 +4,20 @@ import com.tiendaana.application.query.PageResult;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Variant;
+import com.tiendaana.infrastructure.config.StorageProperties;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class CatalogResponseMapper {
+
+    private final StorageProperties storage;
 
     public ProductPageResponse toResponse(PageResult<Product> page) {
         return new ProductPageResponse(
@@ -30,7 +36,7 @@ public class CatalogResponseMapper {
                 product.description(),
                 product.price().amount(),
                 toResponse(product.category()),
-                product.images(),
+                product.images().stream().map(this::toUrl).toList(),
                 product.variants().stream().map(this::toResponse).toList(),
                 product.stock(),
                 product.featured(),
@@ -43,6 +49,10 @@ public class CatalogResponseMapper {
 
     public CategoryResponse toResponse(Category category) {
         return new CategoryResponse(category.id().toString(), category.slug().value(), category.name());
+    }
+
+    private String toUrl(ProductImage image) {
+        return image.fileId() == null ? image.path() : storage.publicUrl(image.fileId());
     }
 
     private VariantResponse toResponse(Variant variant) {

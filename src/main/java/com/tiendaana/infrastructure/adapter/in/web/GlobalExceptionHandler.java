@@ -3,7 +3,9 @@ package com.tiendaana.infrastructure.adapter.in.web;
 import com.tiendaana.domain.exception.AuthenticationFailedException;
 import com.tiendaana.domain.exception.CategoryNotFoundException;
 import com.tiendaana.domain.exception.ConflictException;
+import com.tiendaana.domain.exception.ImageStorageException;
 import com.tiendaana.domain.exception.InvalidDomainValueException;
+import com.tiendaana.domain.exception.InvalidImageException;
 import com.tiendaana.domain.exception.ProductNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
@@ -23,6 +25,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @Slf4j
@@ -48,6 +52,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InvalidDomainValueException.class)
     ProblemDetail handleInvalidDomainValue(InvalidDomainValueException exception, HttpServletRequest request) {
         return problem(HttpStatus.BAD_REQUEST, INVALID_BODY_TITLE, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidImageException.class)
+    ProblemDetail handleInvalidImage(InvalidImageException exception, HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "Imagen inválida", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(ImageStorageException.class)
+    ProblemDetail handleImageStorage(ImageStorageException exception, HttpServletRequest request) {
+        HttpStatus status = switch (exception.reason()) {
+            case NOT_CONFIGURED, QUOTA_EXCEEDED -> HttpStatus.SERVICE_UNAVAILABLE;
+            case UNAUTHORIZED, UNAVAILABLE -> HttpStatus.BAD_GATEWAY;
+        };
+        return problem(status, "Almacenamiento de imágenes no disponible", exception.getMessage(), request);
     }
 
     @ExceptionHandler(ConflictException.class)
@@ -96,6 +114,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .sorted()
                 .toList();
         return invalid(exception, INVALID_BODY_TITLE, INVALID_BODY_DETAIL, errors, headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONTENT_TOO_LARGE, "El archivo supera el tamaño máximo permitido");
+        problem.setTitle("Archivo demasiado grande");
+        problem.setInstance(instanceOf(request));
+        return handleExceptionInternal(exception, problem, headers, HttpStatus.CONTENT_TOO_LARGE, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestPart(
+            MissingServletRequestPartException exception, HttpHeaders headers, HttpStatusCode status,
+            WebRequest request) {
+        return invalid(exception, INVALID_BODY_TITLE, INVALID_BODY_DETAIL,
+                List.of("%s: es obligatorio".formatted(exception.getRequestPartName())), headers, status, request);
     }
 
     @Override

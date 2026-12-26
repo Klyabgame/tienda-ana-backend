@@ -42,6 +42,8 @@ Detener todo: `docker compose down` (añade `-v` para borrar los datos).
 | `JWT_ISSUER` | `tienda-ana-api` | `tienda-ana-api` | Claim `iss` que se emite y exige |
 | `JWT_ACCESS_TOKEN_TTL` | `15m` | `15m` | Vida del access token |
 | `JWT_REFRESH_TOKEN_TTL` | `7d` | `7d` | Vida del refresh token |
+| `STORAGE_BASE_URL` | `https://storage-app.orealy.xyz` | igual | URL base de StoneStorage (sin barra final) |
+| `STORAGE_API_KEY` | vacía (la subida responde `503`) | **obligatoria** | API Key de StoneStorage. Solo vive en el servidor: nunca en logs ni respuestas |
 | `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_NAME` | `admin@tiendaana.local` / `AdminLocal-2026!` | opcionales | Crean el primer ADMIN **solo si no hay usuarios**. En prod defínelas para el primer arranque y retíralas después |
 | `SPRING_PROFILES_ACTIVE` | `local` | `prod` | Perfil activo |
 
@@ -85,12 +87,28 @@ Los endpoints públicos de arriba no cambian y no necesitan token. Todo lo demá
 | `POST /admin/products` | ADMIN, EDITOR | Crea un producto (`201` + `Location`). `409` si el slug existe |
 | `PUT /admin/products/{id}` | ADMIN, EDITOR | Reemplaza el producto completo (imágenes y variantes incluidas) |
 | `DELETE /admin/products/{id}` | ADMIN, EDITOR | `204`; borra también imágenes y variantes |
+| `POST /admin/images` | ADMIN, EDITOR | `multipart/form-data` con `file` (JPEG o PNG, ≤ 10 MB) → `201 {fileId, url}`. Ver "Imágenes" |
 | `POST /admin/categories`, `PUT /admin/categories/{id}`, `DELETE /admin/categories/{id}` | ADMIN, EDITOR | `409` si el slug existe o si se borra una categoría con productos |
 
 Cuerpo de producto: `{slug, name, description, price (≤ 2 decimales, ≥ 0), categoryId, images[≤10], variants[≤50],
 featured}`; cada variante `{id?, kind: size|color|volume, label, stock ≥ 0, colorHex?, priceDelta?}`. En un `PUT`, una
 variante con el `id` de una variante existente del mismo producto se conserva; las que no se envían se eliminan.
 Las imágenes deben ser rutas relativas (`/...`) o URLs `https`; no hay subida de archivos.
+
+### Imágenes (StoneStorage)
+
+Las imágenes nuevas se guardan en el servicio externo StoneStorage; la base de datos solo guarda su `fileId`
+(`product_image.file_id`). El contrato **no cambia**: `images` sigue siendo `string[]`, y para un archivo subido el valor es
+`{STORAGE_BASE_URL}/f/{fileId}`. Las rutas antiguas (`/images/...`) y las URLs `https` siguen aceptándose y devolviéndose igual.
+
+Flujo del panel: `POST /admin/images` (devuelve `url`) → poner esa `url` en `images` en el `POST`/`PUT /admin/products`. Al guardar,
+el backend reconoce las URLs de su propio almacenamiento y las convierte a `fileId`.
+
+Antes de subir, el backend comprueba el contenido real (JPEG/PNG por firma de bytes, no por extensión ni `Content-Type`), rechaza imágenes
+de más de 40 megapíxeles, aplica la orientación EXIF, reduce a un máximo de 1600 px (sin ampliar), aplana la transparencia sobre blanco y
+recomprime a JPEG calidad 80. WebP no se admite todavía (el JDK no lo decodifica). Errores: `400` imagen inválida, `413` más de 10 MB,
+`503` sin configurar o sin cuota, `502` el servicio falló. Un archivo subido que luego no se asocia a ningún producto queda huérfano en
+StoneStorage (no hay borrado).
 
 Seguridad de la sesión:
 
@@ -118,10 +136,12 @@ de líneas cubiertas.
 | Unitarios de dominio y aplicación | `domain/*Test`, `application/*Test` |
 | Web (`@WebMvcTest`: contrato JSON, `ProblemDetail`, validación, seguridad) | `ProductControllerTest`, `AdminControllerTest` |
 | Persistencia con PostgreSQL real (búsqueda `unaccent`, orden, paginación, N+1) | `CatalogPersistenceIT` |
-| Persistencia de escritura (CRUD, variantes, usuarios, rotación de refresh tokens) | `WritePersistenceIT` |
+| Persistencia de escritura (CRUD, variantes, imágenes mixtas, usuarios, rotación de refresh tokens) | `WritePersistenceIT` |
+| Adaptadores externos (StoneStorage con servidor simulado, optimizador `ImageIO`) | `StoneStorageClientTest`, `ImageIoOptimizerTest` |
 | Arquitectura (ArchUnit) | `ArchitectureTest` |
 | End-to-end público (`@SpringBootTest` + MockMvc + OpenAPI + CORS + ETag) | `CatalogEndToEndIT` |
 | End-to-end de administración (login, refresh, roles, CRUD con JWT reales) | `AdminEndToEndIT` |
+| End-to-end de imágenes (subida optimizada, URL ↔ `fileId`, contrato intacto) | `ImageUploadEndToEndIT` |
 
 ## Documentación adicional
 

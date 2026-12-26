@@ -7,6 +7,7 @@ import com.tiendaana.application.query.ProductFilter;
 import com.tiendaana.application.query.ProductSort;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Variant;
 import com.tiendaana.domain.model.VariantKind;
 import com.tiendaana.infrastructure.adapter.out.persistence.mapper.CatalogPersistenceMapper;
@@ -134,7 +135,7 @@ class CatalogPersistenceIT extends PostgresContainerSupport {
     void findBySlugMapsImagesVariantsAndComputedStock() {
         Product cardigan = products.findBySlug("cardigan-de-punto").orElseThrow();
 
-        assertThat(cardigan.images()).containsExactly(
+        assertThat(cardigan.images()).extracting(ProductImage::path).containsExactly(
                 "/images/products/cardigan-de-punto-1.svg", "/images/products/cardigan-de-punto-2.svg");
         assertThat(cardigan.variants()).extracting(Variant::label).containsExactly("Arena", "Terracota", "Negro");
         assertThat(cardigan.variants()).allSatisfy(variant -> assertThat(variant.kind()).isEqualTo(VariantKind.COLOR));

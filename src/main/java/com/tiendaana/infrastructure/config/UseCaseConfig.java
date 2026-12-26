@@ -11,8 +11,12 @@ import com.tiendaana.application.port.in.ManageCategoriesUseCase;
 import com.tiendaana.application.port.in.ManageProductsUseCase;
 import com.tiendaana.application.port.in.RefreshSessionUseCase;
 import com.tiendaana.application.port.in.RegisterUserUseCase;
+import com.tiendaana.application.port.in.UploadImageUseCase;
 import com.tiendaana.application.port.out.AccessTokenIssuerPort;
 import com.tiendaana.application.port.out.CategoryRepositoryPort;
+import com.tiendaana.application.port.out.ImageOptimizerPort;
+import com.tiendaana.application.port.out.ImageStoragePort;
+import com.tiendaana.application.port.out.ImageUrlResolverPort;
 import com.tiendaana.application.port.out.PasswordHasherPort;
 import com.tiendaana.application.port.out.ProductRepositoryPort;
 import com.tiendaana.application.port.out.RefreshTokenRepositoryPort;
@@ -28,6 +32,7 @@ import com.tiendaana.application.service.ManageCategoriesService;
 import com.tiendaana.application.service.ManageProductsService;
 import com.tiendaana.application.service.RefreshSessionService;
 import com.tiendaana.application.service.RegisterUserService;
+import com.tiendaana.application.service.UploadImageService;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -62,8 +67,16 @@ public class UseCaseConfig {
 
     @Bean
     ManageProductsUseCase manageProductsUseCase(
-            ProductRepositoryPort products, CategoryRepositoryPort categories, Clock clock) {
-        return new ManageProductsService(products, categories, clock);
+            ProductRepositoryPort products,
+            CategoryRepositoryPort categories,
+            ImageUrlResolverPort imageUrls,
+            Clock clock) {
+        return new ManageProductsService(products, categories, imageUrls, clock);
+    }
+
+    @Bean
+    UploadImageUseCase uploadImageUseCase(ImageOptimizerPort optimizer, ImageStoragePort storage) {
+        return new UploadImageService(optimizer, storage);
     }
 
     @Bean

@@ -9,6 +9,7 @@ import com.tiendaana.domain.exception.InvalidDomainValueException;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Slug;
 import com.tiendaana.support.Fixtures;
 import java.time.Instant;
@@ -33,13 +34,13 @@ class ProductTest {
 
     @Test
     void collectionsAreImmutableCopies() {
-        List<String> images = new ArrayList<>(List.of("/a.svg"));
+        List<ProductImage> images = new ArrayList<>(List.of(ProductImage.ofPath("/a.svg")));
         Product product = new Product(UUID.randomUUID(), new Slug("p"), "P", "d", Money.of("1"),
                 Fixtures.category("ropa"), images, List.of(), false, Instant.EPOCH);
-        images.add("/b.svg");
+        images.add(ProductImage.ofPath("/b.svg"));
 
-        assertThat(product.images()).containsExactly("/a.svg");
-        assertThatThrownBy(() -> product.images().add("/c.svg")).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(product.images()).containsExactly(ProductImage.ofPath("/a.svg"));
+        assertThatThrownBy(() -> product.images().add(ProductImage.ofPath("/c.svg"))).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> product.variants().add(variant("S", 1)))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
@@ -71,11 +72,12 @@ class ProductTest {
 
     @Test
     void acceptsRelativeAndHttpsImagesOnly() {
-        assertThat(productWithImages(List.of("/images/a.svg", "https://cdn.example.com/a.png")).images()).hasSize(2);
+        assertThat(productWithImages(List.of(ProductImage.ofPath("/images/a.svg"),
+                ProductImage.ofPath("https://cdn.example.com/a.png"))).images()).hasSize(2);
 
         for (String image : List.of("http://cdn.example.com/a.png", "//evil.example.com/a.png", "javascript:alert(1)",
                 "images/a.svg", "/con espacio.svg", "/" + "x".repeat(Product.MAX_IMAGE_LENGTH))) {
-            assertThatThrownBy(() -> productWithImages(List.of(image)))
+            assertThatThrownBy(() -> productWithImages(List.of(ProductImage.ofPath(image))))
                     .as(image)
                     .isInstanceOf(InvalidDomainValueException.class);
         }
@@ -83,7 +85,7 @@ class ProductTest {
 
     @Test
     void rejectsTooManyImagesAndVariants() {
-        assertThatThrownBy(() -> productWithImages(java.util.Collections.nCopies(Product.MAX_IMAGES + 1, "/a.svg")))
+        assertThatThrownBy(() -> productWithImages(java.util.Collections.nCopies(Product.MAX_IMAGES + 1, ProductImage.ofPath("/a.svg"))))
                 .isInstanceOf(InvalidDomainValueException.class);
         List<com.tiendaana.domain.model.Variant> variants = java.util.stream.IntStream.rangeClosed(0, Product.MAX_VARIANTS)
                 .mapToObj(index -> variant("V" + index, 1)).toList();
@@ -113,7 +115,7 @@ class ProductTest {
                 .isInstanceOf(InvalidDomainValueException.class);
     }
 
-    private static Product productWithImages(List<String> images) {
+    private static Product productWithImages(List<ProductImage> images) {
         return new Product(UUID.randomUUID(), new Slug("p"), "P", "d", Money.of("1"), Fixtures.category("ropa"), images,
                 List.of(), false, Instant.EPOCH);
     }

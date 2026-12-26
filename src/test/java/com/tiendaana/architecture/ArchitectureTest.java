@@ -25,7 +25,8 @@ class ArchitectureTest {
     private static final String CONFIG = "com.tiendaana.infrastructure.config..";
 
     private static final String[] FRAMEWORK_PACKAGES = {
-        "org.springframework..", "jakarta.persistence..", "com.fasterxml..", "tools.jackson.."
+        "org.springframework..", "jakarta.persistence..", "com.fasterxml..", "tools.jackson..",
+        "java.awt..", "javax.imageio.."
     };
 
     @ArchTest
@@ -89,6 +90,12 @@ class ArchitectureTest {
             .that().resideInAPackage("com.tiendaana.application.service..")
             .should().onlyBeAccessed().byClassesThat().resideInAnyPackage(CONFIG, "com.tiendaana.application.service..")
             .because("el ensamblado de beans vive en infrastructure/config (regla 4)");
+
+    @ArchTest
+    static final ArchRule only_the_storage_adapter_uses_the_stone_storage_client = noClasses()
+            .that().resideOutsideOfPackage("com.tiendaana.infrastructure.adapter.out.storage..")
+            .should().dependOnClassesThat().haveSimpleName("StoneStorageClient")
+            .because("el servicio externo de imágenes se usa solo a través de ImageStoragePort");
 
     @ArchTest
     static final ArchRule no_field_injection = noClasses()

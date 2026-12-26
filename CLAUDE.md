@@ -37,7 +37,7 @@ Con el perfil `local` (predeterminado) todas tienen valor por defecto. Para fija
 SPRING_PROFILES_ACTIVE=local;DB_URL=jdbc:postgresql://localhost:5432/tienda_ana;DB_USER=tienda_ana;DB_PASSWORD=tienda_ana;PORT=8080;CORS_ALLOWED_ORIGINS=http://localhost:4200,http://localhost:4201,http://localhost:4003;SWAGGER_ENABLED=true
 ```
 
-Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD` y `CORS_ALLOWED_ORIGINS` son obligatorias (sin ellas no arranca) y
+Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET` y `STORAGE_API_KEY` son obligatorias (sin ellas no arranca) y
 `SWAGGER_ENABLED` es `false` por defecto. Nunca pongas secretos en el repo.
 
 ### Entorno de desarrollo (problemas conocidos)
@@ -57,6 +57,7 @@ Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD` y `CORS_ALLOWED_ORIGINS` son obli
 | Seeds (solo local/tests) | `src/main/resources/db/seed/R__seed_catalog.sql` |
 | Perfiles | `application.yaml`, `application-local.yaml`, `application-prod.yaml` |
 | Cache HTTP / ETag | `HttpCacheConfig`, `CatalogCaching` |
+| Imágenes (StoneStorage) | `adapter/out/storage/*`, `adapter/out/imaging/*`, `StorageProperties`, `ImageAdminController`, `V3__product_image_stored_file.sql` |
 | Seguridad / JWT | `SecurityConfig`, `JwtConfig`, `JwtProperties`, `adapter/out/security/*`, `ProblemDetailSecurityHandler` |
 | Constantes y valores por defecto de la API | `infrastructure/adapter/in/web/CatalogApi` |
 | Filtros de búsqueda en BD | `persistence/repository/ProductSpecifications` |
@@ -74,6 +75,7 @@ Con `prod`, `DB_URL`, `DB_USER`, `DB_PASSWORD` y `CORS_ALLOWED_ORIGINS` son obli
 | `ArchitectureTest` | reglas de capas con ArchUnit |
 | `AdminControllerTest` | `@WebMvcTest` de admin y auth: roles, validación, mapeo de errores |
 | `WritePersistenceIT` | PostgreSQL real: escritura de productos/variantes, usuarios, rotación de refresh tokens |
+| `StoneStorageClientTest`, `ImageIoOptimizerTest`, `ImageUploadEndToEndIT` | cliente externo con `MockRestServiceServer`, optimizador (EXIF, transparencia, límites) y flujo completo con almacenamiento simulado |
 | `CatalogEndToEndIT` | `@SpringBootTest` + MockMvc: 4 endpoints públicos, CORS, ETag, actuator, OpenAPI |
 | `AdminEndToEndIT` | login, refresh con rotación/reuso, logout, roles y CRUD con JWT reales (limpia lo que crea: usa slugs `e2e-`) |
 
@@ -138,6 +140,13 @@ infrastructure/
 - **Escritura**: las entidades JPA ya son mutables; `ProductPersistenceAdapter.save` reconcilia variantes por id
   (las ausentes se borran con `orphanRemoval`) y hace `flush` antes de insertar para no chocar con
   `uq_variant_product_label`. Los ids de variante de un `PUT` solo se reutilizan si son del mismo producto.
+- **Imágenes**: `Product.images` es `List<ProductImage>` (una ruta/URL **o** un `fileId` de StoneStorage; la BD lo exige con
+  `ck_product_image_source`). El contrato HTTP sigue siendo `images: string[]`: `CatalogResponseMapper` convierte `fileId` →
+  `{STORAGE_BASE_URL}/f/{fileId}` y `ManageProductsService` hace el camino inverso con `ImageUrlResolverPort`. La subida
+  (`POST /admin/images`) pasa por `ImageOptimizerPort` (`ImageIoOptimizer`, JDK `ImageIO`: sin WebP ni dependencias nuevas) y
+  `ImageStoragePort` (`StoneStorageClient`, `RestClient`; la API Key no se loguea ni sale en errores). `domain`/`application` no
+  pueden importar `java.awt`/`javax.imageio` (ArchUnit). No usar `MultipartBodyBuilder` (arrastra clases reactivas).
+  La forma de la respuesta de StoneStorage (`data.id|fileId|url`) se asumió: confírmala con una subida real.
 - **Esquema**: solo vía Flyway (`ddl-auto=validate`). Nunca edites una migración ya aplicada: crea `V2__...`.
 - **JSON**: `spring.jackson.default-property-inclusion=non_null`; `kind` va en minúsculas (`size|color|volume`) y
   `createdAt` como ISO-8601 UTC. El contrato debe seguir idéntico a los modelos TypeScript del frontend.

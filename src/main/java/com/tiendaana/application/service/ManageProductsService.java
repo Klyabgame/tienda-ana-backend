@@ -4,6 +4,7 @@ import com.tiendaana.application.command.ProductCommand;
 import com.tiendaana.application.command.VariantCommand;
 import com.tiendaana.application.port.in.ManageProductsUseCase;
 import com.tiendaana.application.port.out.CategoryRepositoryPort;
+import com.tiendaana.application.port.out.ImageUrlResolverPort;
 import com.tiendaana.application.port.out.ProductRepositoryPort;
 import com.tiendaana.domain.exception.ConflictException;
 import com.tiendaana.domain.exception.InvalidDomainValueException;
@@ -11,6 +12,7 @@ import com.tiendaana.domain.exception.ProductNotFoundException;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Slug;
 import com.tiendaana.domain.model.Variant;
 import java.time.Clock;
@@ -25,6 +27,7 @@ public class ManageProductsService implements ManageProductsUseCase {
 
     private final ProductRepositoryPort products;
     private final CategoryRepositoryPort categories;
+    private final ImageUrlResolverPort imageUrls;
     private final Clock clock;
 
     @Override
@@ -55,7 +58,7 @@ public class ManageProductsService implements ManageProductsUseCase {
                 command.description(),
                 new Money(command.price()),
                 category,
-                command.images(),
+                command.images().stream().map(this::toImage).toList(),
                 command.variants().stream().map(variant -> toVariant(variant, reusableVariantIds)).toList(),
                 command.featured(),
                 createdAt);
@@ -63,6 +66,10 @@ public class ManageProductsService implements ManageProductsUseCase {
             throw new ConflictException("Ya existe un producto con el slug '%s'".formatted(command.slug()));
         }
         return products.save(product);
+    }
+
+    private ProductImage toImage(String reference) {
+        return imageUrls.fileIdOf(reference).map(ProductImage::ofStoredFile).orElseGet(() -> ProductImage.ofPath(reference));
     }
 
     private static Variant toVariant(VariantCommand command, Set<UUID> reusableIds) {

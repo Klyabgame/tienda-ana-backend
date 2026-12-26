@@ -1,5 +1,9 @@
-# DB_URL, DB_USER, DB_PASSWORD, CORS_ALLOWED_ORIGINS y JWT_SECRET son obligatorios; no hay seeds.
+# DB_URL, DB_USER, DB_PASSWORD, CORS_ALLOWED_ORIGINS, JWT_SECRET y STORAGE_API_KEY son obligatorios; no hay seeds.
 # BOOTSTRAP_ADMIN_EMAIL/PASSWORD crean el primer ADMIN solo si no hay usuarios; retíralos tras el primer arranque.
+app:
+  storage:
+    api-key: ${STORAGE_API_KEY}
+
 server:
   forward-headers-strategy: native
 

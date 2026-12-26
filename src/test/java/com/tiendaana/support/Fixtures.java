@@ -3,6 +3,7 @@ package com.tiendaana.support;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Slug;
 import com.tiendaana.domain.model.Variant;
 import com.tiendaana.domain.model.VariantKind;
@@ -31,7 +32,7 @@ public final class Fixtures {
                 "Descripción de " + slug,
                 Money.of("10"),
                 category(categorySlug),
-                List.of("/images/products/" + slug + "-1.svg"),
+                List.of(ProductImage.ofPath("/images/products/" + slug + "-1.svg")),
                 List.of(variants),
                 false,
                 Instant.parse("2026-01-01T00:00:00Z"));

@@ -3,10 +3,12 @@ package com.tiendaana.infrastructure.adapter.out.persistence.mapper;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Money;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Slug;
 import com.tiendaana.domain.model.Variant;
 import com.tiendaana.infrastructure.adapter.out.persistence.entity.CategoryEntity;
 import com.tiendaana.infrastructure.adapter.out.persistence.entity.ProductEntity;
+import com.tiendaana.infrastructure.adapter.out.persistence.entity.ProductImageValue;
 import com.tiendaana.infrastructure.adapter.out.persistence.entity.VariantEntity;
 import java.util.Comparator;
 import java.util.List;
@@ -32,7 +34,7 @@ public class CatalogPersistenceMapper {
                 entity.getDescription(),
                 new Money(entity.getPrice()),
                 toDomain(entity.getCategory()),
-                List.copyOf(entity.getImages()),
+                entity.getImages().stream().map(image -> new ProductImage(image.getUrl(), image.getFileId())).toList(),
                 entity.getVariants().stream()
                         .sorted(Comparator.comparingInt(VariantEntity::getPosition))
                         .map(this::toDomain)
@@ -55,7 +57,7 @@ public class CatalogPersistenceMapper {
                 category,
                 product.featured());
         entity.getImages().clear();
-        entity.getImages().addAll(product.images());
+        product.images().forEach(image -> entity.getImages().add(new ProductImageValue(image.path(), image.fileId())));
         Map<UUID, VariantEntity> existing = entity.getVariants().stream()
                 .collect(Collectors.toMap(VariantEntity::getId, Function.identity()));
         for (int position = 0; position < product.variants().size(); position++) {

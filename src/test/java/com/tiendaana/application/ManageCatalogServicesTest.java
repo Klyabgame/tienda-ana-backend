@@ -15,6 +15,7 @@ import com.tiendaana.application.command.CategoryCommand;
 import com.tiendaana.application.command.ProductCommand;
 import com.tiendaana.application.command.VariantCommand;
 import com.tiendaana.application.port.out.CategoryRepositoryPort;
+import com.tiendaana.application.port.out.ImageUrlResolverPort;
 import com.tiendaana.application.port.out.ProductRepositoryPort;
 import com.tiendaana.application.service.ManageCategoriesService;
 import com.tiendaana.application.service.ManageProductsService;
@@ -24,6 +25,7 @@ import com.tiendaana.domain.exception.InvalidDomainValueException;
 import com.tiendaana.domain.exception.ProductNotFoundException;
 import com.tiendaana.domain.model.Category;
 import com.tiendaana.domain.model.Product;
+import com.tiendaana.domain.model.ProductImage;
 import com.tiendaana.domain.model.Variant;
 import com.tiendaana.domain.model.VariantKind;
 import java.math.BigDecimal;
@@ -51,10 +53,13 @@ class ManageCatalogServicesTest {
     @Mock
     private CategoryRepositoryPort categories;
 
+    @Mock
+    private ImageUrlResolverPort imageUrls;
+
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private ManageProductsService productService() {
-        return new ManageProductsService(products, categories, clock);
+        return new ManageProductsService(products, categories, imageUrls, clock);
     }
 
     private static ProductCommand command(String slug, UUID categoryId, VariantCommand... variants) {
@@ -83,6 +88,25 @@ class ManageCatalogServicesTest {
             assertThat(variant.id()).isNotEqualTo(clientProvidedId);
             assertThat(variant.priceDelta()).isNull();
         });
+    }
+
+    @Test
+    void imageReferencesBecomeStoredFilesOnlyWhenTheyPointToTheStorage() {
+        UUID fileId = UUID.randomUUID();
+        String storageUrl = "https://storage.example/f/" + fileId;
+        when(categories.findById(ROPA.id())).thenReturn(Optional.of(ROPA));
+        when(imageUrls.fileIdOf(any())).thenAnswer(invocation ->
+                storageUrl.equals(invocation.getArgument(0)) ? Optional.of(fileId) : Optional.empty());
+        when(products.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        ProductCommand command = new ProductCommand("vestido", "Vestido", "d", new BigDecimal("10"), ROPA.id(),
+                List.of("/images/a.svg", storageUrl, "https://cdn.example.com/x.png"), List.of(), false);
+
+        Product created = productService().create(command);
+
+        assertThat(created.images()).containsExactly(
+                ProductImage.ofPath("/images/a.svg"),
+                ProductImage.ofStoredFile(fileId),
+                ProductImage.ofPath("https://cdn.example.com/x.png"));
     }
 
     @Test

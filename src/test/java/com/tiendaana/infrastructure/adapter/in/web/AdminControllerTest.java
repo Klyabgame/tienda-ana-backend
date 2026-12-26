@@ -43,6 +43,7 @@ import com.tiendaana.infrastructure.adapter.in.web.dto.CatalogResponseMapper;
 import com.tiendaana.infrastructure.adapter.in.web.security.ProblemDetailSecurityHandler;
 import com.tiendaana.infrastructure.config.JwtConfig;
 import com.tiendaana.infrastructure.config.SecurityConfig;
+import com.tiendaana.infrastructure.config.StorageConfig;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @WebMvcTest({ProductAdminController.class, CategoryAdminController.class, AuthController.class})
-@Import({SecurityConfig.class, JwtConfig.class, ProblemDetailSecurityHandler.class, GlobalExceptionHandler.class,
+@Import({SecurityConfig.class, JwtConfig.class, StorageConfig.class, ProblemDetailSecurityHandler.class, GlobalExceptionHandler.class,
         CatalogResponseMapper.class, AuthResponseMapper.class})
 @ActiveProfiles("local")
 class AdminControllerTest {
