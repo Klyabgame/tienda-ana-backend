@@ -34,15 +34,18 @@ import com.tiendaana.application.service.RefreshSessionService;
 import com.tiendaana.application.service.RegisterUserService;
 import com.tiendaana.application.service.UploadImageService;
 import java.time.Clock;
+import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 public class UseCaseConfig {
 
+    private static final Duration POSTGRES_TIMESTAMP_PRECISION = Duration.ofNanos(1_000);
+
     @Bean
     Clock clock() {
-        return Clock.systemUTC();
+        return Clock.tick(Clock.systemUTC(), POSTGRES_TIMESTAMP_PRECISION);
     }
 
     @Bean
